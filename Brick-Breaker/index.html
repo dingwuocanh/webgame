@@ -1,0 +1,434 @@
+```html
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ultimate Brick Breaker</title>
+
+<style>
+
+body{
+margin:0;
+background:#020617;
+color:white;
+font-family:Arial;
+text-align:center;
+}
+
+canvas{
+display:block;
+margin:auto;
+background:radial-gradient(circle,#020617,#000);
+box-shadow:0 0 25px #38bdf8;
+border-radius:10px;
+}
+
+#ui{
+display:flex;
+justify-content:center;
+gap:15px;
+margin:10px;
+flex-wrap:wrap;
+}
+
+#leaderboard{
+margin-top:10px;
+font-size:14px;
+}
+
+</style>
+</head>
+
+<body>
+
+<h2>Ultimate Brick Breaker</h2>
+
+<div id="ui">
+Score: <span id="score">0</span>
+Level: <span id="level">1</span>
+Lives: <span id="lives">3</span>
+</div>
+
+<canvas id="game"></canvas>
+
+<div id="leaderboard"></div>
+
+<script>
+
+const canvas=document.getElementById("game")
+const ctx=canvas.getContext("2d")
+
+canvas.width=window.innerWidth*0.95
+canvas.height=window.innerHeight*0.65
+
+let score=0
+let level=1
+let lives=3
+
+const paddle={
+w:120,
+h:15,
+x:canvas.width/2
+}
+
+let balls=[{
+x:canvas.width/2,
+y:canvas.height-60,
+dx:4,
+dy:-4,
+r:8
+}]
+
+let bricks=[]
+let particles=[]
+let powerups=[]
+
+function playSound(freq){
+
+const audioCtx=new (window.AudioContext||window.webkitAudioContext)()
+const osc=audioCtx.createOscillator()
+
+osc.type="square"
+osc.frequency.value=freq
+
+osc.connect(audioCtx.destination)
+osc.start()
+
+setTimeout(()=>osc.stop(),80)
+
+}
+
+function createLevel(){
+
+bricks=[]
+
+let rows=3+level
+
+let cols=6
+
+for(let r=0;r<rows;r++){
+
+for(let c=0;c<cols;c++){
+
+let type="normal"
+
+if(Math.random()<0.2) type="hard"
+
+bricks.push({
+x:c*(canvas.width/cols),
+y:r*35+40,
+w:canvas.width/cols-5,
+h:25,
+hp:type=="hard"?2:1,
+type:type
+})
+
+}
+
+}
+
+if(level%5==0){
+
+bricks.push({
+x:canvas.width/2-80,
+y:80,
+w:160,
+h:40,
+hp:10,
+type:"boss"
+})
+
+}
+
+}
+
+createLevel()
+
+function drawPaddle(){
+
+ctx.fillStyle="#22c55e"
+ctx.fillRect(paddle.x-paddle.w/2,canvas.height-paddle.h-10,paddle.w,paddle.h)
+
+}
+
+function drawBall(b){
+
+ctx.beginPath()
+ctx.arc(b.x,b.y,b.r,0,Math.PI*2)
+ctx.fillStyle="#38bdf8"
+ctx.shadowBlur=15
+ctx.shadowColor="#38bdf8"
+ctx.fill()
+ctx.closePath()
+
+}
+
+function drawBricks(){
+
+bricks.forEach(b=>{
+
+if(b.hp<=0)return
+
+if(b.type=="normal") ctx.fillStyle="#f59e0b"
+if(b.type=="hard") ctx.fillStyle="#ef4444"
+if(b.type=="boss") ctx.fillStyle="#a855f7"
+
+ctx.fillRect(b.x,b.y,b.w,b.h)
+
+})
+
+}
+
+function explosion(x,y){
+
+for(let i=0;i<10;i++){
+
+particles.push({
+x:x,
+y:y,
+dx:(Math.random()-0.5)*6,
+dy:(Math.random()-0.5)*6,
+life:30
+})
+
+}
+
+}
+
+function drawParticles(){
+
+particles.forEach(p=>{
+
+ctx.fillStyle="orange"
+ctx.fillRect(p.x,p.y,4,4)
+
+p.x+=p.dx
+p.y+=p.dy
+p.life--
+
+})
+
+particles=particles.filter(p=>p.life>0)
+
+}
+
+function spawnPower(x,y){
+
+if(Math.random()<0.25){
+
+powerups.push({
+x:x,
+y:y,
+type:Math.random()<0.5?"expand":"multiball"
+})
+
+}
+
+}
+
+function drawPowerups(){
+
+powerups.forEach(p=>{
+
+ctx.fillStyle=p.type=="expand"?"#22c55e":"#3b82f6"
+
+ctx.fillRect(p.x,p.y,15,15)
+
+p.y+=2
+
+})
+
+}
+
+function updatePowerups(){
+
+powerups.forEach((p,i)=>{
+
+if(
+p.y>canvas.height-paddle.h-10 &&
+p.x>paddle.x-paddle.w/2 &&
+p.x<paddle.x+paddle.w/2
+){
+
+if(p.type=="expand"){
+paddle.w+=40
+}
+
+if(p.type=="multiball"){
+
+balls.push({...balls[0],dx:-4})
+balls.push({...balls[0],dx:4})
+
+}
+
+powerups.splice(i,1)
+
+}
+
+})
+
+}
+
+function updateBalls(){
+
+balls.forEach((b,bi)=>{
+
+b.x+=b.dx
+b.y+=b.dy
+
+if(b.x<0||b.x>canvas.width)b.dx*=-1
+if(b.y<0)b.dy*=-1
+
+if(
+b.y>canvas.height-paddle.h-10 &&
+b.x>paddle.x-paddle.w/2 &&
+b.x<paddle.x+paddle.w/2
+){
+b.dy=-Math.abs(b.dy)
+}
+
+if(b.y>canvas.height){
+
+balls.splice(bi,1)
+
+if(balls.length==0){
+
+lives--
+
+document.getElementById("lives").innerText=lives
+
+balls=[{
+x:canvas.width/2,
+y:canvas.height-60,
+dx:4,
+dy:-4,
+r:8
+}]
+
+}
+
+}
+
+bricks.forEach(br=>{
+
+if(br.hp<=0)return
+
+if(
+b.x>br.x &&
+b.x<br.x+br.w &&
+b.y>br.y &&
+b.y<br.y+br.h
+){
+
+b.dy*=-1
+br.hp--
+
+score+=10
+
+playSound(300)
+
+explosion(b.x,b.y)
+
+spawnPower(br.x+br.w/2,br.y)
+
+if(br.hp<=0){
+score+=20
+}
+
+}
+
+})
+
+})
+
+}
+
+function nextLevel(){
+
+level++
+
+document.getElementById("level").innerText=level
+
+balls[0].dx+=0.5
+balls[0].dy-=0.5
+
+createLevel()
+
+}
+
+function leaderboard(){
+
+let board=JSON.parse(localStorage.getItem("leader")||"[]")
+
+board.push(score)
+
+board.sort((a,b)=>b-a)
+
+board=board.slice(0,5)
+
+localStorage.setItem("leader",JSON.stringify(board))
+
+let html="<h3>Leaderboard</h3>"
+
+board.forEach((s,i)=>{
+html+=i+1+". "+s+"<br>"
+})
+
+document.getElementById("leaderboard").innerHTML=html
+
+}
+
+function update(){
+
+ctx.clearRect(0,0,canvas.width,canvas.height)
+
+drawPaddle()
+
+balls.forEach(drawBall)
+
+drawBricks()
+
+drawParticles()
+
+drawPowerups()
+
+updatePowerups()
+
+updateBalls()
+
+document.getElementById("score").innerText=score
+
+if(bricks.every(b=>b.hp<=0)) nextLevel()
+
+if(lives<=0){
+
+leaderboard()
+
+alert("Game Over")
+
+location.reload()
+
+}
+
+requestAnimationFrame(update)
+
+}
+
+update()
+
+canvas.addEventListener("mousemove",e=>{
+let rect=canvas.getBoundingClientRect()
+paddle.x=e.clientX-rect.left
+})
+
+canvas.addEventListener("touchmove",e=>{
+let rect=canvas.getBoundingClientRect()
+paddle.x=e.touches[0].clientX-rect.left
+})
+
+</script>
+
+</body>
+</html>
+```
